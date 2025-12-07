@@ -130,6 +130,18 @@ export default function SignupPage() {
     }
   };
 
+  const isTutor = role === 'tutor';
+  const themeColor = isTutor ? 'green' : 'blue';
+  const buttonClass = isTutor 
+    ? 'bg-green-600 hover:bg-green-700 focus:ring-green-500' 
+    : 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-500';
+  const linkClass = isTutor 
+    ? 'text-green-600 hover:text-green-800' 
+    : 'text-blue-600 hover:text-blue-800';
+  const focusRingClass = isTutor
+    ? 'focus:ring-green-500 focus:border-green-500'
+    : 'focus:ring-blue-500 focus:border-blue-500';
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
@@ -137,6 +149,9 @@ export default function SignupPage() {
           <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
             Create your QuickTutor account
           </h2>
+          <p className="mt-2 text-center text-sm text-gray-600">
+            {isTutor ? 'Join our community of expert tutors' : 'Start your learning journey today'}
+          </p>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           {error && (
@@ -151,25 +166,25 @@ export default function SignupPage() {
                 I am a
               </label>
               <div className="flex gap-4">
-                <label className="flex items-center">
+                <label className={`flex items-center p-3 border rounded-lg cursor-pointer transition-colors ${role === 'student' ? 'bg-blue-50 border-blue-200 ring-1 ring-blue-500' : 'hover:bg-gray-50'}`}>
                   <input
                     type="radio"
                     name="role"
                     value="student"
                     checked={role === 'student'}
                     onChange={(e) => setRole(e.target.value as 'student' | 'tutor')}
-                    className="mr-2"
+                    className="mr-2 text-blue-600 focus:ring-blue-500"
                   />
                   Student
                 </label>
-                <label className="flex items-center">
+                <label className={`flex items-center p-3 border rounded-lg cursor-pointer transition-colors ${role === 'tutor' ? 'bg-green-50 border-green-200 ring-1 ring-green-500' : 'hover:bg-gray-50'}`}>
                   <input
                     type="radio"
                     name="role"
                     value="tutor"
                     checked={role === 'tutor'}
                     onChange={(e) => setRole(e.target.value as 'student' | 'tutor')}
-                    className="mr-2"
+                    className="mr-2 text-green-600 focus:ring-green-500"
                   />
                   Tutor
                 </label>
@@ -185,7 +200,7 @@ export default function SignupPage() {
                 name="fullName"
                 type="text"
                 required
-                className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                className={`appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none ${focusRingClass} sm:text-sm`}
                 placeholder="Your full name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
@@ -202,7 +217,7 @@ export default function SignupPage() {
                 type="email"
                 autoComplete="email"
                 required
-                className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                className={`appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none ${focusRingClass} sm:text-sm`}
                 placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -220,7 +235,7 @@ export default function SignupPage() {
                 autoComplete="new-password"
                 required
                 minLength={6}
-                className="appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                className={`appearance-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-md focus:outline-none ${focusRingClass} sm:text-sm`}
                 placeholder="Password (min 6 characters)"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -232,14 +247,14 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+              className={`group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 ${buttonClass}`}
             >
               {loading ? 'Creating account...' : 'Sign up'}
             </button>
           </div>
 
           <div className="text-center">
-            <Link href="/login" className="text-blue-600 hover:text-blue-800">
+            <Link href={isTutor ? "/login?role=tutor" : "/login"} className={linkClass}>
               Already have an account? Login here
             </Link>
           </div>

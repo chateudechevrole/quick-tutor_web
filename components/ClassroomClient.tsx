@@ -1,11 +1,19 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import StudentRatingForm from './StudentRatingForm';
 import ReportModal from './ReportModal';
+import {
+  LiveKitRoom,
+  RoomAudioRenderer,
+  useLocalParticipant,
+  useTracks,
+} from '@livekit/components-react';
+import { Track } from 'livekit-client';
+import '@livekit/components-styles';
 
 interface ClassroomClientProps {
   booking: any;
@@ -15,6 +23,12 @@ interface ClassroomClientProps {
   existingStudentRating?: any;
   existingReview?: any;
 }
+
+// Bad words list for safety detection
+const BAD_WORDS = [
+  'stupid', 'idiot', 'shut up', 'hate', 'fuck', 'shit', 'damn',
+  'bitch', 'ass', 'dumb', 'loser', 'ugly', 'kill', 'die'
+];
 
 export default function ClassroomClient({
   booking: initialBooking,
@@ -34,7 +48,22 @@ export default function ClassroomClient({
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // LiveKit audio call states
+  const [livekitToken, setLivekitToken] = useState<string | null>(null);
+  const [livekitUrl, setLivekitUrl] = useState<string | null>(null);
+  const [isCallInitiated, setIsCallInitiated] = useState(false);
+  const [showWarning5Min, setShowWarning5Min] = useState(false);
+  const [safetyAlertData, setSafetyAlertData] = useState<{ word: string; role: string } | null>(null);
+  
+  // Speech recognition for safety
+  const recognitionRef = useRef<any>(null);
+  const [isListening, setIsListening] = useState(false);
+
   const supabase = createClient();
+
+  const callStatus = booking.call_status || 'not_started';
+  const isTutor = userRole === 'tutor';
+  const isStudent = userRole === 'student';
 
   // Calculate time remaining and check if timer expired
   useEffect(() => {
@@ -48,6 +77,12 @@ export default function ClassroomClient({
         const remaining = Math.max(0, Math.floor((endTime - now) / 1000));
         setTimeRemaining(remaining);
         
+        // 5-minute warning
+        if (remaining === 300 && !showWarning5Min) {
+          setShowWarning5Min(true);
+          alert('⚠️ 5 minutes remaining! The class will automatically end when the timer reaches 0.');
+        }
+        
         if (remaining === 0) {
           setTimerExpired(true);
         } else {
@@ -59,14 +94,22 @@ export default function ClassroomClient({
       const interval = setInterval(updateTimer, 1000);
       return () => clearInterval(interval);
     }
-  }, [booking]);
+  }, [booking, showWarning5Min]);
+
+  // Auto-end class when timer expires
+  useEffect(() => {
+    if (timerExpired && booking.status === 'in_progress' && isTutor) {
+      // Auto-end the class
+      handleEndClass(true); // pass true for auto-end
+    }
+  }, [timerExpired, booking.status, isTutor]);
 
   // Scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Subscribe to booking changes (for early end requests)
+  // Subscribe to booking changes
   useEffect(() => {
     const channel = supabase
       .channel(`booking-updates:${booking.id}`)
@@ -102,7 +145,6 @@ export default function ClassroomClient({
           filter: `booking_id=eq.${booking.id}`,
         },
         (payload) => {
-          // Fetch updated message with sender info
           supabase
             .from('messages')
             .select(`
@@ -127,6 +169,60 @@ export default function ClassroomClient({
       supabase.removeChannel(channel);
     };
   }, [booking.id]);
+
+  // Speech recognition for safety detection
+  useEffect(() => {
+    if (callStatus === 'connected' && typeof window !== 'undefined') {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      
+      if (SpeechRecognition) {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onresult = (event: any) => {
+          const transcript = Array.from(event.results)
+            .map((result: any) => result[0].transcript)
+            .join(' ')
+            .toLowerCase();
+
+          // Check for bad words
+          for (const badWord of BAD_WORDS) {
+            if (transcript.includes(badWord)) {
+              console.log('Inappropriate word detected:', badWord);
+              // Determine who said it (simplified: we assume the other person)
+              const suspectedRole = isTutor ? 'tutor' : 'student';
+              setSafetyAlertData({ word: badWord, role: suspectedRole });
+              break;
+            }
+          }
+        };
+
+        recognition.onerror = (event: any) => {
+          console.error('Speech recognition error:', event.error);
+        };
+
+        try {
+          recognition.start();
+          setIsListening(true);
+          recognitionRef.current = recognition;
+        } catch (error) {
+          console.error('Failed to start speech recognition:', error);
+        }
+
+        return () => {
+          if (recognitionRef.current) {
+            try {
+              recognitionRef.current.stop();
+            } catch (e) {
+              console.error('Error stopping recognition:', e);
+            }
+          }
+        };
+      }
+    }
+  }, [callStatus, isTutor]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,11 +250,15 @@ export default function ClassroomClient({
   const handleStartClass = async () => {
     setLoading(true);
     try {
+      // Update booking status to in_progress
       const { error } = await supabase
         .from('bookings')
         .update({
           status: 'in_progress',
           start_time: new Date().toISOString(),
+          call_status: 'calling',
+          call_started_by: currentUserId,
+          call_started_at: new Date().toISOString(),
         })
         .eq('id', booking.id);
 
@@ -167,13 +267,190 @@ export default function ClassroomClient({
           ...prev,
           status: 'in_progress',
           start_time: new Date().toISOString(),
+          call_status: 'calling',
+          call_started_by: currentUserId,
+          call_started_at: new Date().toISOString(),
         }));
+        
+        // Automatically start audio call
+        await startAudioCallConnection();
         router.refresh();
       }
     } catch (err) {
       console.error('Error starting class:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Helper function to establish audio call connection
+  const startAudioCallConnection = async () => {
+    try {
+      // Get LiveKit token
+      const roomName = `booking-${booking.id}`;
+      const participantName = booking.tutor?.full_name || 'Tutor';
+      
+      const response = await fetch('/api/livekit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomName,
+          participantName,
+          participantId: currentUserId,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to get LiveKit token');
+      }
+
+      const { token, wsUrl } = await response.json();
+      setLivekitToken(token);
+      setLivekitUrl(wsUrl);
+      setIsCallInitiated(true);
+
+      // Update booking to "connected" after a short delay (simulating connection)
+      setTimeout(async () => {
+        await supabase
+          .from('bookings')
+          .update({ call_status: 'connected' })
+          .eq('id', booking.id);
+      }, 2000);
+
+    } catch (err) {
+      console.error('Error starting audio call:', err);
+      alert('Failed to start audio call. Please try again.');
+    }
+  };
+
+  // Start Audio Call (Tutor only)
+  const handleStartAudioCall = async () => {
+    if (!isTutor) return;
+    
+    setLoading(true);
+    try {
+      // Update booking to "calling" status
+      const { error: updateError } = await supabase
+        .from('bookings')
+        .update({
+          call_status: 'calling',
+          call_started_by: currentUserId,
+          call_started_at: new Date().toISOString(),
+        })
+        .eq('id', booking.id);
+
+      if (updateError) {
+        console.error('Error updating call status:', updateError);
+        alert('Failed to start audio call');
+        setLoading(false);
+        return;
+      }
+
+      // Get LiveKit token
+      const roomName = `booking-${booking.id}`;
+      const participantName = booking.tutor?.full_name || 'Tutor';
+      
+      const response = await fetch('/api/livekit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomName,
+          participantName,
+          participantId: currentUserId,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to get LiveKit token');
+      }
+
+      const { token, wsUrl } = await response.json();
+      setLivekitToken(token);
+      setLivekitUrl(wsUrl);
+      setIsCallInitiated(true);
+
+      // Update booking to "connected" after a short delay (simulating connection)
+      setTimeout(async () => {
+        await supabase
+          .from('bookings')
+          .update({ call_status: 'connected' })
+          .eq('id', booking.id);
+      }, 2000);
+
+    } catch (err) {
+      console.error('Error starting audio call:', err);
+      alert('Failed to start audio call. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Join Audio Call (Student - auto-join when tutor initiates)
+  const handleJoinAudioCall = async () => {
+    if (!isStudent) return;
+    
+    setLoading(true);
+    try {
+      // Get LiveKit token
+      const roomName = `booking-${booking.id}`;
+      const participantName = booking.student?.full_name || 'Student';
+      
+      const response = await fetch('/api/livekit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomName,
+          participantName,
+          participantId: currentUserId,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to get LiveKit token');
+      }
+
+      const { token, wsUrl } = await response.json();
+      setLivekitToken(token);
+      setLivekitUrl(wsUrl);
+      setIsCallInitiated(true);
+
+      // Update booking to "connected"
+      await supabase
+        .from('bookings')
+        .update({ call_status: 'connected' })
+        .eq('id', booking.id);
+
+    } catch (err) {
+      console.error('Error joining audio call:', err);
+      alert('Failed to join audio call. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // End Audio Call (with report option for student)
+  const handleEndAudioCall = async (withReport: boolean = false) => {
+    try {
+      await supabase
+        .from('bookings')
+        .update({
+          call_status: 'ended',
+          call_ended_at: new Date().toISOString(),
+          call_ended_reason: withReport ? 'inappropriate_content' : 'student_early_end',
+        })
+        .eq('id', booking.id);
+
+      setLivekitToken(null);
+      setIsCallInitiated(false);
+      
+      if (withReport) {
+        setReportModalOpen(true);
+      }
+
+      // If student ends early, tutor still gets full payment (no additional logic needed here)
+      // The payment was already processed when the booking was created/confirmed
+    } catch (err) {
+      console.error('Error ending audio call:', err);
     }
   };
 
@@ -200,11 +477,10 @@ export default function ClassroomClient({
           early_end_requested_at: new Date().toISOString(),
         }));
 
-        // Create system message
         await supabase.from('messages').insert({
           booking_id: booking.id,
           sender_id: null,
-          content: 'Student has requested to end the class early. Waiting for tutor approval.',
+          content: 'Student has requested to end the class early. Tutor will still receive full payment.',
           type: 'system',
         });
 
@@ -233,11 +509,10 @@ export default function ClassroomClient({
           early_end_approved: true,
         }));
 
-        // Create system message
         await supabase.from('messages').insert({
           booking_id: booking.id,
           sender_id: null,
-          content: 'Tutor has approved the early end request. Class can now be ended.',
+          content: 'Tutor has approved the early end request. Class can now be ended. Tutor will receive full payment.',
           type: 'system',
         });
 
@@ -270,7 +545,6 @@ export default function ClassroomClient({
           early_end_requested_at: null,
         }));
 
-        // Create system message
         await supabase.from('messages').insert({
           booking_id: booking.id,
           sender_id: null,
@@ -287,9 +561,9 @@ export default function ClassroomClient({
     }
   };
 
-  const handleEndClass = async () => {
+  const handleEndClass = async (autoEnd: boolean = false) => {
     // Tutors can only end if timer expired OR student requested and tutor approved
-    if (userRole === 'tutor') {
+    if (isTutor) {
       const canEnd = timerExpired || (booking.early_end_requested && booking.early_end_approved);
       
       if (!canEnd) {
@@ -298,8 +572,8 @@ export default function ClassroomClient({
       }
     }
 
-    // Skip confirmation if timer expired (auto-end)
-    if (!timerExpired && !confirm('Are you sure you want to end the class?')) {
+    // Skip confirmation if timer expired (auto-end) or auto-end flag is set
+    if (!autoEnd && !timerExpired && !confirm('Are you sure you want to end the class?')) {
       return;
     }
 
@@ -312,6 +586,9 @@ export default function ClassroomClient({
           end_time: new Date().toISOString(),
           early_end_requested: false,
           early_end_approved: false,
+          call_status: 'ended',
+          call_ended_at: new Date().toISOString(),
+          call_ended_reason: autoEnd ? 'timer_expired' : 'manual_end',
         })
         .eq('id', booking.id);
 
@@ -324,13 +601,16 @@ export default function ClassroomClient({
           early_end_approved: false,
         }));
         
-        // Create system message
         await supabase.from('messages').insert({
           booking_id: booking.id,
           sender_id: null,
-          content: 'Class has ended.',
+          content: autoEnd ? 'Class has ended automatically (timer expired).' : 'Class has ended.',
           type: 'system',
         });
+
+        // End audio call if active
+        setLivekitToken(null);
+        setIsCallInitiated(false);
 
         router.refresh();
       }
@@ -373,6 +653,48 @@ export default function ClassroomClient({
   const otherUser = userRole === 'student' ? booking.tutor : booking.student;
   const canTutorEnd = timerExpired || (booking.early_end_requested && booking.early_end_approved);
 
+  // Safety Alert Modal Component
+  const SafetyAlertModal = () => {
+    if (!safetyAlertData) return null;
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="bg-white rounded-lg p-6 max-w-md mx-4 shadow-xl">
+          <div className="text-center mb-4">
+            <div className="text-5xl mb-2">⚠️</div>
+            <h2 className="text-2xl font-bold text-red-600 mb-2">Safety Alert</h2>
+            <p className="text-gray-700">
+              Inappropriate language has been detected in this conversation.
+            </p>
+            <p className="text-sm text-gray-600 mt-2">
+              Detected word: "<span className="font-semibold">{safetyAlertData.word}</span>"
+            </p>
+          </div>
+          <p className="text-gray-600 mb-6 text-center">
+            Would you like to end the call and report this incident?
+          </p>
+          <div className="flex gap-3">
+            <button
+              onClick={() => {
+                handleEndAudioCall(true); // End with report
+                setSafetyAlertData(null);
+              }}
+              className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors"
+            >
+              End Call & Report
+            </button>
+            <button
+              onClick={() => setSafetyAlertData(null)}
+              className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-3 px-4 rounded-lg transition-colors"
+            >
+              Ignore
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="bg-white rounded-lg shadow">
@@ -386,6 +708,20 @@ export default function ClassroomClient({
               <p className="text-sm text-gray-600">
                 Subject: {booking.subject} | Status: {booking.status}
               </p>
+              {/* Audio Call Status Indicator */}
+              {callStatus === 'calling' && (
+                <div className="mt-2 flex items-center text-yellow-600">
+                  <span className="animate-pulse mr-2">📞</span>
+                  <span className="font-semibold">Calling...</span>
+                </div>
+              )}
+              {callStatus === 'connected' && (
+                <div className="mt-2 flex items-center text-green-600">
+                  <span className="mr-2">🔊</span>
+                  <span className="font-semibold">Audio Call Active</span>
+                  {isListening && <span className="ml-2 text-xs">(Safety monitoring active)</span>}
+                </div>
+              )}
             </div>
             <Link
               href={userRole === 'student' ? '/student/bookings' : '/tutor/bookings'}
@@ -401,7 +737,7 @@ export default function ClassroomClient({
               <div className={`p-3 rounded flex-1 mr-4 ${timerExpired ? 'bg-green-50' : 'bg-blue-50'}`}>
                 <p className={`text-sm font-medium ${timerExpired ? 'text-green-900' : 'text-blue-900'}`}>
                   Time Remaining: {formatTime(timeRemaining)}
-                  {timerExpired && ' (Timer Expired)'}
+                  {timerExpired && ' (Timer Expired - Class will auto-end)'}
                 </p>
               </div>
               {userRole === 'student' && (
@@ -410,6 +746,14 @@ export default function ClassroomClient({
                   className="text-sm text-red-600 hover:text-red-800 underline"
                 >
                   Report Tutor
+                </button>
+              )}
+              {userRole === 'tutor' && (
+                <button
+                  onClick={() => setReportModalOpen(true)}
+                  className="text-sm text-red-600 hover:text-red-800 underline"
+                >
+                  Report Student
                 </button>
               )}
             </div>
@@ -428,11 +772,11 @@ export default function ClassroomClient({
                 }`}>
                   {userRole === 'student' 
                     ? booking.early_end_approved 
-                      ? 'Tutor has approved your early end request. Class can now be ended.'
-                      : 'You have requested to end the class early. Waiting for tutor approval...'
+                      ? 'Tutor has approved your early end request. Tutor will still receive full payment.'
+                      : 'You have requested to end the class early. Waiting for tutor approval... (Tutor will still receive full payment)'
                     : booking.early_end_approved
-                      ? 'You have approved the student\'s early end request. You can now end the class.'
-                      : 'Student has requested to end the class early. Please approve or reject.'
+                      ? 'You have approved the student\'s early end request. You will receive full payment.'
+                      : 'Student has requested to end the class early. You will still receive full payment if you approve.'
                   }
                 </p>
               </div>
@@ -441,17 +785,31 @@ export default function ClassroomClient({
 
           {/* Actions */}
           <div className="mt-4 flex gap-4 flex-wrap">
-            {/* Only tutors can start the class */}
+            {/* Tutor: Start Class (automatically starts audio call) */}
             {booking.status === 'accepted' && userRole === 'tutor' && (
               <button
                 onClick={handleStartClass}
                 disabled={loading}
                 className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
               >
-                Start Class
+                📞 Start Class & Audio Call
               </button>
             )}
-            
+
+            {/* Student: Join Audio Call (if tutor is calling) */}
+            {booking.status === 'in_progress' && 
+             userRole === 'student' && 
+             callStatus === 'calling' && 
+             !isCallInitiated && (
+              <button
+                onClick={handleJoinAudioCall}
+                disabled={loading}
+                className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50 animate-pulse"
+              >
+                📞 Join Audio Call
+              </button>
+            )}
+
             {/* Students can request early end */}
             {booking.status === 'in_progress' && 
              userRole === 'student' && 
@@ -477,7 +835,7 @@ export default function ClassroomClient({
                   disabled={loading}
                   className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
                 >
-                  Approve Early End
+                  Approve Early End (Full Payment)
                 </button>
                 <button
                   onClick={handleRejectEarlyEnd}
@@ -494,27 +852,45 @@ export default function ClassroomClient({
              userRole === 'tutor' && 
              canTutorEnd && (
               <button
-                onClick={handleEndClass}
+                onClick={() => handleEndClass(false)}
                 disabled={loading}
                 className="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
               >
                 End Class Now
               </button>
             )}
-
-            {/* Students can cancel before class starts */}
-            {(booking.status === 'pending' || booking.status === 'accepted') &&
-              userRole === 'student' && (
-                <button
-                  onClick={handleCancelClass}
-                  disabled={loading}
-                  className="bg-gray-600 hover:bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
-                >
-                  Cancel Class
-                </button>
-              )}
           </div>
         </div>
+
+        {/* LiveKit Audio Room */}
+        {isCallInitiated && livekitToken && livekitUrl && (
+          <div className="border-b p-4 bg-blue-50">
+            <div className="flex items-center justify-center">
+              <LiveKitRoom
+                token={livekitToken}
+                serverUrl={livekitUrl}
+                connect={true}
+                audio={true}
+                video={false}
+                onDisconnected={() => {
+                  setIsCallInitiated(false);
+                  setLivekitToken(null);
+                }}
+                className="flex items-center gap-4"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="animate-pulse">
+                    <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                  </div>
+                  <span className="text-sm font-semibold text-gray-700">
+                    Connected to Audio Call
+                  </span>
+                </div>
+                <RoomAudioRenderer />
+              </LiveKitRoom>
+            </div>
+          </div>
+        )}
 
         {/* Messages */}
         <div className="h-96 overflow-y-auto p-4 space-y-4">
@@ -612,6 +988,10 @@ export default function ClassroomClient({
         )}
       </div>
 
+      {/* Safety Alert Modal */}
+      <SafetyAlertModal />
+
+      {/* Report Modal */}
       <ReportModal
         isOpen={reportModalOpen}
         onClose={() => setReportModalOpen(false)}

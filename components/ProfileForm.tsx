@@ -22,18 +22,19 @@ export default function ProfileForm({ profile, studentProfile, tutorProfile, rol
   const [success, setSuccess] = useState('');
 
   // Student-specific fields
-  const [preferredSubjects, setPreferredSubjects] = useState<string[]>(
-    studentProfile?.preferred_subjects || []
-  );
-  const [preferredLanguages, setPreferredLanguages] = useState<string[]>(
-    studentProfile?.preferred_languages || []
+  const [englishLevel, setEnglishLevel] = useState<string>(
+    studentProfile?.english_level || ''
   );
 
   // Tutor-specific fields
   const [bio, setBio] = useState(tutorProfile?.bio || '');
-  const [subjects, setSubjects] = useState<string[]>(tutorProfile?.subjects || []);
-  const [grades, setGrades] = useState<string[]>(tutorProfile?.grades || []);
-  const [languages, setLanguages] = useState<string[]>(tutorProfile?.languages || []);
+  const [specializations, setSpecializations] = useState<string[]>(
+    Array.isArray(tutorProfile?.specialization) 
+      ? tutorProfile.specialization 
+      : tutorProfile?.specialization 
+        ? [tutorProfile.specialization] 
+        : []
+  );
   const [hourlyRate, setHourlyRate] = useState(tutorProfile?.hourly_rate || 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -70,8 +71,7 @@ export default function ProfileForm({ profile, studentProfile, tutorProfile, rol
         const { error: studentError } = await supabase
           .from('student_profiles')
           .update({
-            preferred_subjects: preferredSubjects,
-            preferred_languages: preferredLanguages,
+            english_level: englishLevel,
           })
           .eq('id', user.id);
 
@@ -85,9 +85,7 @@ export default function ProfileForm({ profile, studentProfile, tutorProfile, rol
           .from('tutor_profiles')
           .update({
             bio,
-            subjects,
-            grades,
-            languages,
+            specialization: specializations,
             hourly_rate: hourlyRate,
           })
           .eq('id', user.id);
@@ -155,77 +153,21 @@ export default function ProfileForm({ profile, studentProfile, tutorProfile, rol
         </div>
 
         {role === 'student' && (
-          <>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Preferred Subjects
-              </label>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {preferredSubjects.map((subject) => (
-                  <span
-                    key={subject}
-                    className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
-                  >
-                    {subject}
-                    <button
-                      type="button"
-                      onClick={() => removeFromArray(preferredSubjects, setPreferredSubjects, subject)}
-                      className="text-blue-600 hover:text-blue-800"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <input
-                type="text"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Add subject"
-                onKeyPress={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addToArray(preferredSubjects, setPreferredSubjects, e.currentTarget.value);
-                    e.currentTarget.value = '';
-                  }
-                }}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Preferred Languages
-              </label>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {preferredLanguages.map((lang) => (
-                  <span
-                    key={lang}
-                    className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
-                  >
-                    {lang}
-                    <button
-                      type="button"
-                      onClick={() => removeFromArray(preferredLanguages, setPreferredLanguages, lang)}
-                      className="text-green-600 hover:text-green-800"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <input
-                type="text"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Add language (e.g., EN, BM)"
-                onKeyPress={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addToArray(preferredLanguages, setPreferredLanguages, e.currentTarget.value);
-                    e.currentTarget.value = '';
-                  }
-                }}
-              />
-            </div>
-          </>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              English Level
+            </label>
+            <select
+              value={englishLevel}
+              onChange={(e) => setEnglishLevel(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="">Select English Level</option>
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+            </select>
+          </div>
         )}
 
         {role === 'tutor' && (
@@ -245,17 +187,38 @@ export default function ProfileForm({ profile, studentProfile, tutorProfile, rol
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Subjects</label>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {subjects.map((subject) => (
+              <label className="block text-sm font-medium text-gray-700 mb-2">Specializations</label>
+              <select
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 mb-2"
+                onChange={(e) => {
+                  addToArray(specializations, setSpecializations, e.target.value);
+                  e.target.value = '';
+                }}
+              >
+                <option value="">Select a specialization...</option>
+                <option value="Conversational" disabled={specializations.includes('Conversational')}>
+                  Conversational
+                </option>
+                <option value="Business English" disabled={specializations.includes('Business English')}>
+                  Business English
+                </option>
+                <option value="IELTS Prep" disabled={specializations.includes('IELTS Prep')}>
+                  IELTS Prep
+                </option>
+                <option value="MUET Prep" disabled={specializations.includes('MUET Prep')}>
+                  MUET Prep
+                </option>
+              </select>
+              <div className="flex flex-wrap gap-2">
+                {specializations.map((spec) => (
                   <span
-                    key={subject}
+                    key={spec}
                     className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
                   >
-                    {subject}
+                    {spec}
                     <button
                       type="button"
-                      onClick={() => removeFromArray(subjects, setSubjects, subject)}
+                      onClick={() => removeFromArray(specializations, setSpecializations, spec)}
                       className="text-blue-600 hover:text-blue-800"
                     >
                       ×
@@ -263,89 +226,11 @@ export default function ProfileForm({ profile, studentProfile, tutorProfile, rol
                   </span>
                 ))}
               </div>
-              <input
-                type="text"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Add subject"
-                onKeyPress={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addToArray(subjects, setSubjects, e.currentTarget.value);
-                    e.currentTarget.value = '';
-                  }
-                }}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Grades</label>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {grades.map((grade) => (
-                  <span
-                    key={grade}
-                    className="bg-purple-100 text-purple-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
-                  >
-                    {grade}
-                    <button
-                      type="button"
-                      onClick={() => removeFromArray(grades, setGrades, grade)}
-                      className="text-purple-600 hover:text-purple-800"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <input
-                type="text"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Add grade level"
-                onKeyPress={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addToArray(grades, setGrades, e.currentTarget.value);
-                    e.currentTarget.value = '';
-                  }
-                }}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Languages</label>
-              <div className="flex flex-wrap gap-2 mb-2">
-                {languages.map((lang) => (
-                  <span
-                    key={lang}
-                    className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
-                  >
-                    {lang}
-                    <button
-                      type="button"
-                      onClick={() => removeFromArray(languages, setLanguages, lang)}
-                      className="text-green-600 hover:text-green-800"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <input
-                type="text"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Add language"
-                onKeyPress={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addToArray(languages, setLanguages, e.currentTarget.value);
-                    e.currentTarget.value = '';
-                  }
-                }}
-              />
             </div>
 
             <div>
               <label htmlFor="hourlyRate" className="block text-sm font-medium text-gray-700 mb-1">
-                Hourly Rate ($)
+                Hourly Rate (RM)
               </label>
               <input
                 id="hourlyRate"

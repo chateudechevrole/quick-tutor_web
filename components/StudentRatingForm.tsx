@@ -66,9 +66,23 @@ export default function StudentRatingForm({ bookingId, studentId }: StudentRatin
         return;
       }
 
+      // Trigger revalidation of student profile pages
+      await fetch('/api/revalidate-ratings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          studentId, 
+          type: 'student_rating' 
+        }),
+      });
+
       setSuccess(true);
       setLoading(false);
-      router.refresh();
+      
+      // Refresh the page to show updated ratings
+      setTimeout(() => {
+        router.refresh();
+      }, 1000);
     } catch (err) {
       setError('An unexpected error occurred');
       setLoading(false);

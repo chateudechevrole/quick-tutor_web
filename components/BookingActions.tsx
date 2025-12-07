@@ -229,27 +229,26 @@ export default function BookingActions({ booking, userRole }: BookingActionsProp
       );
     }
   } else if (userRole === 'student') {
-    if (booking.status === 'pending' || booking.status === 'accepted') {
+    if (booking.status === 'pending') {
       return (
         <div className="flex gap-4">
-          {(booking.status === 'accepted' || booking.status === 'in_progress') && (
-            <Link
-              href={`/classroom/${booking.id}`}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors"
-            >
-              Enter Classroom
-            </Link>
-          )}
-          {booking.status !== 'in_progress' && (
-            <button
-              onClick={handleCancel}
-              disabled={loading}
-              className="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
-            >
-              {loading ? 'Cancelling...' : 'Cancel Class'}
-            </button>
-          )}
+          <button
+            onClick={handleCancel}
+            disabled={loading}
+            className="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50"
+          >
+            {loading ? 'Cancelling...' : 'Cancel Class'}
+          </button>
         </div>
+      );
+    } else if (booking.status === 'accepted' || booking.status === 'in_progress') {
+      return (
+        <Link
+          href={`/classroom/${booking.id}`}
+          className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors"
+        >
+          Enter Classroom
+        </Link>
       );
     } else if (booking.status === 'in_progress') {
       return (

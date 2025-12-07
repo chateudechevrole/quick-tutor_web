@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
+import { Document, Packer, Paragraph, TextRun } from 'docx';
+import { saveAs } from 'file-saver';
 
 // --- Types ---
 interface IWindow extends Window {
@@ -41,6 +43,7 @@ export default function VirtualTutorClient() {
   const [view, setView] = useState<ViewState>('SELECTION');
   const [themes, setThemes] = useState<string[]>([]);
   const [selectedTheme, setSelectedTheme] = useState<string>("");
+  const [difficulty, setDifficulty] = useState<'Beginner' | 'Intermediate' | 'Advanced'>('Intermediate');
   
   // Chat State
   const [response, setResponse] = useState<AIResponse | null>(null);
@@ -50,6 +53,7 @@ export default function VirtualTutorClient() {
   // Device State
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isSleeping, setIsSleeping] = useState(false);
   const [loading, setLoading] = useState(false);
   const [statusText, setStatusText] = useState("");
   
@@ -61,6 +65,7 @@ export default function VirtualTutorClient() {
   const historyRef = useRef<ChatHistoryItem[]>([]);
   const turnCountRef = useRef(0);
   const processMessageRef = useRef<(msg: string) => void>(() => {});
+  const sleepTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // --- Setup & Effects ---
 
@@ -95,6 +100,7 @@ export default function VirtualTutorClient() {
 
         recognition.onstart = () => {
           setIsListening(true);
+          setIsSleeping(false); // Wake up when listening starts
           setStatusText("Listening...");
         };
         recognition.onend = () => {
@@ -103,6 +109,8 @@ export default function VirtualTutorClient() {
         };
         recognition.onresult = (event: any) => {
           const transcript = event.results[0][0].transcript;
+          // Wake up from sleep if sleeping
+          setIsSleeping(false);
           // CRITICAL: Increment turn count IMMEDIATELY when user finishes speaking
           setTurnCount((prev) => {
             const newCount = prev + 1;
@@ -136,6 +144,69 @@ export default function VirtualTutorClient() {
       finishSession();
     }
   }, [turnCount, view]);
+
+  // 4. Sleeping Mode - Inactivity Detection (15 seconds)
+  useEffect(() => {
+    if (view !== 'CHAT') {
+      setIsSleeping(false);
+      if (sleepTimerRef.current) {
+        clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+      return;
+    }
+
+    const resetSleepTimer = () => {
+      setIsSleeping(false);
+      if (sleepTimerRef.current) {
+        clearTimeout(sleepTimerRef.current);
+      }
+      sleepTimerRef.current = setTimeout(() => {
+        setIsSleeping(true);
+      }, 15000); // 15 seconds
+    };
+
+    // Initial timer
+    resetSleepTimer();
+
+    // Event listeners for user activity
+    const handleActivity = () => {
+      resetSleepTimer();
+    };
+
+    // Mouse movement
+    window.addEventListener('mousemove', handleActivity);
+    // Mouse clicks
+    window.addEventListener('click', handleActivity);
+    // Touch events (mobile)
+    window.addEventListener('touchstart', handleActivity);
+    // Keyboard events
+    window.addEventListener('keydown', handleActivity);
+
+    return () => {
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('click', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      if (sleepTimerRef.current) {
+        clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+    };
+  }, [view]);
+
+  // Reset sleep timer when user starts speaking or listening
+  useEffect(() => {
+    if (view === 'CHAT' && (isSpeaking || isListening)) {
+      setIsSleeping(false);
+      if (sleepTimerRef.current) {
+        clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = setTimeout(() => {
+          setIsSleeping(true);
+        }, 15000);
+      }
+    }
+  }, [view, isSpeaking, isListening]);
 
   // --- Logic ---
 
@@ -189,7 +260,7 @@ export default function VirtualTutorClient() {
       const res = await fetch('/api/virtual-tutor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, theme, message, history: currentHistory }),
+        body: JSON.stringify({ action, theme, message, history: currentHistory, difficulty }),
       });
 
       if (!res.ok) throw new Error('API Error');
@@ -241,6 +312,7 @@ export default function VirtualTutorClient() {
   };
 
   const startListening = () => {
+    setIsSleeping(false); // Wake up when user starts listening
     if (recognitionRef.current && !isListening && !loading && !isSpeaking) {
       try { recognitionRef.current.start(); } catch(e) {}
     }
@@ -259,6 +331,135 @@ export default function VirtualTutorClient() {
     setHistory([]);
     setTurnCount(0);
     turnCountRef.current = 0; // Reset ref
+    setIsSleeping(false);
+  };
+
+  // Generate Word Document Report
+  const generateReport = async () => {
+    if (!response || !history.length) {
+      alert('No report data available.');
+      return;
+    }
+
+    try {
+      const doc = new Document({
+        sections: [
+          {
+            children: [
+              // Title
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: 'English Session Report - QuickTutor',
+                    bold: true,
+                    size: 32, // Large font
+                  }),
+                ],
+                spacing: { after: 400 },
+              }),
+              
+              // Date
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: `Date: ${new Date().toLocaleDateString('en-US', { 
+                      year: 'numeric', 
+                      month: 'long', 
+                      day: 'numeric' 
+                    })}`,
+                    size: 24,
+                  }),
+                ],
+                spacing: { after: 300 },
+              }),
+
+              // Score/Stars
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: `Score: ${response.stars || 0} out of 5 stars`,
+                    bold: true,
+                    size: 24,
+                  }),
+                ],
+                spacing: { after: 200 },
+              }),
+
+              // Badge (if available)
+              ...(response.badge ? [
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: `Badge: ${response.badge}`,
+                      size: 24,
+                    }),
+                  ],
+                  spacing: { after: 300 },
+                }),
+              ] : []),
+
+              // Summary
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: 'Summary:',
+                    bold: true,
+                    size: 24,
+                  }),
+                ],
+                spacing: { after: 200 },
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: response.summary || 'No summary available.',
+                    size: 22,
+                  }),
+                ],
+                spacing: { after: 400 },
+              }),
+
+              // Chat Transcript Header
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: 'Chat Transcript:',
+                    bold: true,
+                    size: 24,
+                  }),
+                ],
+                spacing: { after: 200 },
+              }),
+
+              // Chat History
+              ...history.map((item) => 
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: `${item.role === 'user' ? 'You' : 'Quicky'}: `,
+                      bold: true,
+                      size: 22,
+                    }),
+                    new TextRun({
+                      text: item.text,
+                      size: 22,
+                    }),
+                  ],
+                  spacing: { after: 150 },
+                })
+              ),
+            ],
+          },
+        ],
+      });
+
+      // Generate and download the document
+      const blob = await Packer.toBlob(doc);
+      saveAs(blob, 'QuickTutor_Report.docx');
+    } catch (error) {
+      console.error('Error generating report:', error);
+      alert('Failed to generate report. Please try again.');
+    }
   };
 
   return (
@@ -266,7 +467,27 @@ export default function VirtualTutorClient() {
       {view === 'SELECTION' && (
         <div className="flex flex-col items-center justify-center min-h-[80vh] w-full max-w-4xl">
           <h1 className="text-4xl font-extrabold text-indigo-900 mb-2 text-center">Welcome to Quicky! 🤖</h1>
-          <p className="text-xl text-indigo-600 mb-12 text-center">Pick a topic to start speaking English.</p>
+          <p className="text-xl text-indigo-600 mb-6 text-center">Pick a topic to start speaking English.</p>
+          
+          {/* Difficulty Selector */}
+          <div className="mb-8 w-full max-w-md">
+            <label className="block text-sm font-medium text-gray-700 mb-2 text-center">Select Difficulty Level</label>
+            <div className="flex gap-2 justify-center">
+              {(['Beginner', 'Intermediate', 'Advanced'] as const).map((level) => (
+                <button
+                  key={level}
+                  onClick={() => setDifficulty(level)}
+                  className={`px-6 py-2 rounded-lg font-semibold transition-all ${
+                    difficulty === level
+                      ? 'bg-indigo-600 text-white shadow-lg scale-105'
+                      : 'bg-white text-indigo-600 border-2 border-indigo-200 hover:border-indigo-400'
+                  }`}
+                >
+                  {level}
+                </button>
+              ))}
+            </div>
+          </div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full">
             {themes.map((theme, idx) => (
@@ -341,12 +562,20 @@ export default function VirtualTutorClient() {
               )}
             </div>
 
-            <button
-              onClick={resetApp}
-              className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold text-xl hover:bg-indigo-700 transition-all shadow-lg hover:shadow-xl active:scale-95"
-            >
-              Play Again 🔄
-            </button>
+            <div className="flex gap-4">
+              <button
+                onClick={generateReport}
+                className="flex-1 py-4 bg-green-600 text-white rounded-2xl font-bold text-xl hover:bg-green-700 transition-all shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center gap-2"
+              >
+                📄 Download Report Card
+              </button>
+              <button
+                onClick={resetApp}
+                className="flex-1 py-4 bg-indigo-600 text-white rounded-2xl font-bold text-xl hover:bg-indigo-700 transition-all shadow-lg hover:shadow-xl active:scale-95"
+              >
+                Play Again 🔄
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -383,7 +612,13 @@ export default function VirtualTutorClient() {
                   isListening ? 'ring-8 ring-red-100 border-red-50' : ''
                 }`}>
                    <Image
-                    src={isSpeaking ? '/tutor-talking.gif' : '/tutor-idle.png'}
+                    src={
+                      isSpeaking 
+                        ? '/tutor-talking.gif' 
+                        : isSleeping 
+                        ? '/tutor-sleeping.png.gif' 
+                        : '/tutor-idle.png'
+                    }
                     alt="Quicky"
                     fill
                     className="object-contain"

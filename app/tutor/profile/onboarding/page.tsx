@@ -4,33 +4,27 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
-const SUBJECT_OPTIONS = [
-  'Bahasa Melayu',
-  'English',
-  'Mathematics',
-  'Science',
-  'Sejarah',
-  'Biology',
-  'Chemistry',
-  'Physics',
-  'Additional Mathematics'
+const SPECIALIZATION_OPTIONS = [
+  'Conversational',
+  'Business English',
+  'IELTS Prep',
+  'MUET Prep'
 ];
 
 const GRADE_OPTIONS = [
-  'Standard 1', 'Standard 2', 'Standard 3', 'Standard 4', 'Standard 5', 'Standard 6',
-  'Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5'
+  'Primary',
+  'Secondary',
+  'MUET'
 ];
 
 const LANGUAGE_OPTIONS = [
-  'English',
-  'Bahasa Malaysia',
-  'Chinese'
+  'English'
 ];
 
 export default function TutorOnboardingPage() {
   const router = useRouter();
   const [bio, setBio] = useState('');
-  const [subjects, setSubjects] = useState<string[]>([]);
+  const [specializations, setSpecializations] = useState<string[]>([]);
   const [grades, setGrades] = useState<string[]>([]);
   const [languages, setLanguages] = useState<string[]>([]);
   const [hourlyRate, setHourlyRate] = useState(0);
@@ -65,7 +59,7 @@ export default function TutorOnboardingPage() {
         .from('tutor_profiles')
         .update({
           bio,
-          subjects,
+          specialization: specializations,
           grades,
           languages,
           hourly_rate: hourlyRate,
@@ -112,31 +106,31 @@ export default function TutorOnboardingPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">Subjects *</label>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Specializations *</label>
           <select
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 mb-2"
             onChange={(e) => {
-              handleAddToArray(subjects, setSubjects, e.target.value);
+              handleAddToArray(specializations, setSpecializations, e.target.value);
               e.target.value = '';
             }}
           >
-            <option value="">Select a subject...</option>
-            {SUBJECT_OPTIONS.map((subject) => (
-              <option key={subject} value={subject} disabled={subjects.includes(subject)}>
-                {subject}
+            <option value="">Select a specialization...</option>
+            {SPECIALIZATION_OPTIONS.map((spec) => (
+              <option key={spec} value={spec} disabled={specializations.includes(spec)}>
+                {spec}
               </option>
             ))}
           </select>
           <div className="flex flex-wrap gap-2">
-            {subjects.map((subject) => (
+            {specializations.map((spec) => (
               <span
-                key={subject}
+                key={spec}
                 className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
               >
-                {subject}
+                {spec}
                 <button
                   type="button"
-                  onClick={() => handleRemoveFromArray(subjects, setSubjects, subject)}
+                  onClick={() => handleRemoveFromArray(specializations, setSpecializations, spec)}
                   className="text-blue-600 hover:text-blue-800"
                 >
                   ×
@@ -144,6 +138,9 @@ export default function TutorOnboardingPage() {
               </span>
             ))}
           </div>
+          {specializations.length === 0 && (
+            <p className="text-xs text-gray-500 mt-1">Select at least one specialization</p>
+          )}
         </div>
 
         <div>

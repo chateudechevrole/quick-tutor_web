@@ -1,6 +1,49 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 
+// Helper function to implement retry with exponential backoff
+async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
+  maxRetries: number = 3,
+  baseDelay: number = 2000
+): Promise<T> {
+  let lastError: any;
+  
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error: any) {
+      lastError = error;
+      
+      // Check if it's a 429 error
+      const is429Error = 
+        error?.status === 429 || 
+        error?.message?.includes('429') ||
+        error?.message?.includes('Too Many Requests') ||
+        error?.message?.includes('Quota exceeded');
+      
+      if (!is429Error) {
+        // If it's not a rate limit error, throw immediately
+        throw error;
+      }
+      
+      // If this was the last attempt, throw the error
+      if (attempt === maxRetries - 1) {
+        throw error;
+      }
+      
+      // Calculate delay with exponential backoff
+      const delay = baseDelay * Math.pow(2, attempt);
+      console.log(`Rate limit hit (attempt ${attempt + 1}/${maxRetries}). Retrying in ${delay}ms...`);
+      
+      // Wait before retrying
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  
+  throw lastError;
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -8,7 +51,7 @@ export async function POST(request: Request) {
     // theme: string (required for START/CHAT/SUMMARIZE context)
     // message: string (user's message for CHAT)
     // history: array of { role: string, text: string }
-    const { action, theme, message, history } = body;
+    const { action, theme, message, history, difficulty = 'Intermediate' } = body;
 
     const apiKey = process.env.GOOGLE_API_KEY;
     if (!apiKey) {
@@ -22,9 +65,17 @@ export async function POST(request: Request) {
       generationConfig: { responseMimeType: "application/json" }
     });
 
-    let systemInstructions = `You are Quicky, a friendly and enthusiastic English tutor for Malaysian primary school kids.
-You speak simple, clear English suitable for 7-12 year olds.
-Your goal is to help them practice speaking about specific topics.
+    // Adjust complexity based on difficulty
+    const complexityGuide = {
+      'Beginner': 'Use very simple words and short sentences. Speak slowly and clearly.',
+      'Intermediate': 'Use moderate vocabulary and natural conversation flow.',
+      'Advanced': 'Use rich vocabulary and complex sentence structures. Challenge the student.'
+    };
+
+    let systemInstructions = `You are Quicky, a friendly and enthusiastic conversational English partner.
+Your goal is to help students practice speaking English naturally through conversation.
+You correct grammar gently, suggest vocabulary, and maintain engaging dialogue.
+Difficulty Level: ${difficulty}. ${complexityGuide[difficulty as keyof typeof complexityGuide] || complexityGuide.Intermediate}
 
 JSON Output Format (for START and CHAT actions):
 {
@@ -87,37 +138,70 @@ JSON Output Format (for SUMMARIZE action ONLY):
     const fullPrompt = `${systemInstructions}\n\nTask:\n${userPrompt}`;
 
     console.log(`Sending request to Gemini API (Action: ${action})...`);
-    const result = await model.generateContent(fullPrompt);
-    const response = await result.response;
-    const text = response.text();
-    console.log('Received response length:', text.length);
-
-    // Parse JSON
+    
+    // Wrap API call with retry logic
     let jsonResponse;
     try {
-      jsonResponse = JSON.parse(text);
-    } catch (e) {
-      console.error("JSON Parse Error", text);
-      if (action === 'SUMMARIZE') {
-        jsonResponse = {
-          summary: "Great job practicing English today! Keep up the good work!",
-          stars: 3,
-          badge: "Language Learner"
-        };
-      } else {
-        jsonResponse = {
-          spoken_response: "I'm having a little trouble thinking right now. Let's try again!",
-          correction: null,
-          vocabulary: [],
-          hints: []
-        };
+      const result = await retryWithBackoff(async () => {
+        return await model.generateContent(fullPrompt);
+      }, 3, 2000); // 3 retries, starting with 2 second delay
+      
+      const response = await result.response;
+      const text = response.text();
+      console.log('Received response length:', text.length);
+
+      // Parse JSON
+      try {
+        jsonResponse = JSON.parse(text);
+      } catch (e) {
+        console.error("JSON Parse Error", text);
+        if (action === 'SUMMARIZE') {
+          jsonResponse = {
+            summary: "Great job practicing English today! Keep up the good work!",
+            stars: 3,
+            badge: "Language Learner"
+          };
+        } else {
+          jsonResponse = {
+            spoken_response: "I'm having a little trouble thinking right now. Let's try again!",
+            correction: null,
+            vocabulary: [],
+            hints: []
+          };
+        }
       }
+    } catch (apiError: any) {
+      // Check if it's a 429 error after all retries
+      const is429Error = 
+        apiError?.status === 429 || 
+        apiError?.message?.includes('429') ||
+        apiError?.message?.includes('Too Many Requests') ||
+        apiError?.message?.includes('Quota exceeded');
+      
+      if (is429Error) {
+        console.error('Rate limit exceeded after retries:', apiError.message);
+        return NextResponse.json({ 
+          error: 'RATE_LIMIT_EXCEEDED',
+          message: 'The AI tutor is experiencing high demand right now. Please try again in a few moments.',
+          retryAfter: 30 // Suggest retry after 30 seconds
+        }, { status: 429 });
+      }
+      
+      // For other errors, log and throw
+      console.error('Error calling Gemini API:', apiError);
+      throw apiError;
     }
 
     return NextResponse.json(jsonResponse);
 
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error in virtual tutor API:', error);
-    return NextResponse.json({ error: 'Failed to generate response' }, { status: 500 });
+    
+    // Return a structured error response instead of a generic 500
+    return NextResponse.json({ 
+      error: 'INTERNAL_ERROR',
+      message: 'An unexpected error occurred. Please try again later.',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+    }, { status: 500 });
   }
 }

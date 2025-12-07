@@ -4,31 +4,36 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
+const SESSION_TYPE_OPTIONS = [
+  'Conversation Practice',
+  'Pronunciation',
+  'Grammar',
+  'Business English',
+  'IELTS Prep',
+  'MUET Prep'
+];
+
 interface BookingFormProps {
   tutorId: string;
   tutorRate: number;
-  tutorSubjects: string[];
-  tutorGrades: string[];
-  tutorLanguages: string[];
 }
 
 export default function BookingForm({ 
   tutorId, 
-  tutorRate, 
-  tutorSubjects = [], 
-  tutorGrades = [], 
-  tutorLanguages = [] 
+  tutorRate
 }: BookingFormProps) {
   const router = useRouter();
-  const [subject, setSubject] = useState('');
+  const [sessionType, setSessionType] = useState('');
   const [gradeLevel, setGradeLevel] = useState('');
-  const [language, setLanguage] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState(60);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  
+  // Fixed duration: 25 minutes per English speaking session
+  const durationMinutes = 25;
 
   const calculateCosts = () => {
-    const hours = durationMinutes / 60;
+    // Fixed 25-minute session duration
+    const hours = 25 / 60; // 25 minutes = 0.4167 hours
     const totalAmount = tutorRate * hours;
     const platformFee = totalAmount * 0.1; // 10% platform fee
     const tutorEarnings = totalAmount - platformFee;
@@ -40,8 +45,8 @@ export default function BookingForm({
     setError('');
     setLoading(true);
 
-    if (!subject || !gradeLevel || !language) {
-      setError('Please select a subject, grade level, and language.');
+    if (!sessionType || !gradeLevel) {
+      setError('Please select a session type and grade level.');
       setLoading(false);
       return;
     }
@@ -64,9 +69,10 @@ export default function BookingForm({
           student_id: user.id,
           tutor_id: tutorId,
           status: 'pending',
-          subject,
+          subject: 'English Speaking', // Default for backward compatibility
+          session_type: sessionType,
           grade_level: gradeLevel,
-          language,
+          language: 'English',
           duration_minutes: durationMinutes,
           total_amount: totalAmount,
           platform_fee: platformFee,
@@ -117,19 +123,19 @@ export default function BookingForm({
       )}
 
       <div>
-        <label htmlFor="subject" className="block text-sm font-medium text-gray-700 mb-1">
-          Subject *
+        <label htmlFor="sessionType" className="block text-sm font-medium text-gray-700 mb-1">
+          Session Type *
         </label>
         <select
-          id="subject"
+          id="sessionType"
           required
           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
+          value={sessionType}
+          onChange={(e) => setSessionType(e.target.value)}
         >
-          <option value="">Select a subject...</option>
-          {tutorSubjects.map((s) => (
-            <option key={s} value={s}>{s}</option>
+          <option value="">Select session type...</option>
+          {SESSION_TYPE_OPTIONS.map((type) => (
+            <option key={type} value={type}>{type}</option>
           ))}
         </select>
       </div>
@@ -146,50 +152,19 @@ export default function BookingForm({
           onChange={(e) => setGradeLevel(e.target.value)}
         >
           <option value="">Select a grade level...</option>
-          {tutorGrades.map((g) => (
-            <option key={g} value={g}>{g}</option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label htmlFor="language" className="block text-sm font-medium text-gray-700 mb-1">
-          Language *
-        </label>
-        <select
-          id="language"
-          required
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-        >
-          <option value="">Select a language...</option>
-          {tutorLanguages.map((l) => (
-            <option key={l} value={l}>{l}</option>
-          ))}
+          <option value="Primary">Primary</option>
+          <option value="Secondary">Secondary</option>
+          <option value="MUET">MUET</option>
         </select>
       </div>
 
       <div>
         <label htmlFor="duration" className="block text-sm font-medium text-gray-700 mb-1">
-          Duration (minutes) *
+          Session Duration
         </label>
-        <select
-          id="duration"
-          required
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-          value={durationMinutes}
-          onChange={(e) => setDurationMinutes(Number(e.target.value))}
-        >
-          <option value={15}>15 minutes</option>
-          <option value={30}>30 minutes</option>
-          <option value={45}>45 minutes</option>
-          <option value={60}>1 hour</option>
-          <option value={75}>1 hour 15 minutes</option>
-          <option value={90}>1.5 hours</option>
-          <option value={105}>1 hour 45 minutes</option>
-          <option value={120}>2 hours</option>
-        </select>
+        <div className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-700">
+          25 minutes (Fixed duration for English speaking practice)
+        </div>
       </div>
 
       <div className="bg-gray-50 p-4 rounded-md">

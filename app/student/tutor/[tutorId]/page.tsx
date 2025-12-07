@@ -66,21 +66,9 @@ export default async function TutorProfilePage({
 
         <div className="grid grid-cols-2 gap-4 mb-6">
           <div>
-            <span className="text-sm font-medium text-gray-700">Subjects: </span>
+            <span className="text-sm font-medium text-gray-700">Specialization: </span>
             <span className="text-sm text-gray-600">
-              {tutor.subjects?.join(', ') || 'Not specified'}
-            </span>
-          </div>
-          <div>
-            <span className="text-sm font-medium text-gray-700">Grades: </span>
-            <span className="text-sm text-gray-600">
-              {tutor.grades?.join(', ') || 'Not specified'}
-            </span>
-          </div>
-          <div>
-            <span className="text-sm font-medium text-gray-700">Languages: </span>
-            <span className="text-sm text-gray-600">
-              {tutor.languages?.join(', ') || 'Not specified'}
+              {tutor.specialization || 'Not specified'}
             </span>
           </div>
           <div>
@@ -106,9 +94,6 @@ export default async function TutorProfilePage({
         <BookingForm 
           tutorId={params.tutorId} 
           tutorRate={tutor.hourly_rate || 0}
-          tutorSubjects={tutor.subjects || []}
-          tutorGrades={tutor.grades || []}
-          tutorLanguages={tutor.languages || []}
         />
       </div>
 

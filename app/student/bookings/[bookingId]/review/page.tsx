@@ -153,6 +153,20 @@ export default function ReviewPage() {
         return;
       }
 
+      // Trigger revalidation of tutor profile and home pages
+      await fetch('/api/revalidate-ratings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          tutorId: booking.tutor_id, 
+          type: 'tutor_review' 
+        }),
+      });
+
+      // Trigger a router refresh to update cached data
+      router.refresh();
+      
+      // Navigate to booking details page
       router.push(`/student/bookings/${bookingId}`);
     } catch (err) {
       setError('An unexpected error occurred');

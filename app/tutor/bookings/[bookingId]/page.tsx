@@ -25,7 +25,8 @@ export default async function TutorBookingDetailPage({
       student:profiles!bookings_student_id_fkey (
         id,
         full_name,
-        email
+        email,
+        avatar_url
       )
     `)
     .eq('id', params.bookingId)
@@ -35,6 +36,28 @@ export default async function TutorBookingDetailPage({
   if (!booking) {
     notFound();
   }
+
+  // Get student profile with rating statistics
+  const { data: studentProfile } = await supabase
+    .from('student_profiles')
+    .select('rating_average, rating_count')
+    .eq('id', booking.student_id)
+    .single();
+
+  // Get all past ratings for this student (from all tutors)
+  const { data: pastRatings } = await supabase
+    .from('student_ratings')
+    .select(`
+      rating,
+      behaviors,
+      created_at,
+      tutor:profiles!student_ratings_tutor_id_fkey (
+        full_name
+      )
+    `)
+    .eq('student_id', booking.student_id)
+    .order('created_at', { ascending: false })
+    .limit(10);
 
   // Check if tutor has rated this student
   const { data: existingRating } = await supabase
@@ -111,6 +134,93 @@ export default async function TutorBookingDetailPage({
             </div>
           )}
         </div>
+
+        {/* Student Rating & Behavior History (Only visible to tutors) */}
+        {studentProfile && (
+          <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+            <h3 className="text-lg font-semibold text-gray-900 mb-3">
+              📊 Student Rating & Behavior History
+            </h3>
+            
+            <div className="mb-4">
+              <div className="flex items-center gap-2">
+                <span className="text-2xl font-bold text-blue-600">
+                  {studentProfile.rating_average > 0 
+                    ? studentProfile.rating_average.toFixed(1) 
+                    : 'N/A'}
+                </span>
+                <span className="text-sm text-gray-600">
+                  / 5.0 ({studentProfile.rating_count} {studentProfile.rating_count === 1 ? 'rating' : 'ratings'})
+                </span>
+              </div>
+              {studentProfile.rating_count === 0 && (
+                <p className="text-sm text-gray-500 mt-1">
+                  This student hasn't been rated yet.
+                </p>
+              )}
+            </div>
+
+            {pastRatings && pastRatings.length > 0 && (
+              <div>
+                <h4 className="text-sm font-semibold text-gray-700 mb-2">
+                  Past Ratings from Other Tutors:
+                </h4>
+                <div className="space-y-3 max-h-64 overflow-y-auto">
+                  {pastRatings.map((rating: any, index: number) => (
+                    <div key={index} className="bg-white p-3 rounded border border-gray-200">
+                      <div className="flex items-start justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-yellow-500 font-semibold">
+                            {'★'.repeat(rating.rating)}{'☆'.repeat(5 - rating.rating)}
+                          </span>
+                          <span className="text-sm text-gray-600">
+                            ({rating.rating}/5)
+                          </span>
+                        </div>
+                        <span className="text-xs text-gray-500">
+                          {new Date(rating.created_at).toLocaleDateString()}
+                        </span>
+                      </div>
+                      
+                      {rating.behaviors && rating.behaviors.length > 0 && (
+                        <div className="mt-2">
+                          <p className="text-xs font-medium text-gray-600 mb-1">Behaviors:</p>
+                          <div className="flex flex-wrap gap-1">
+                            {rating.behaviors.map((behavior: string, idx: number) => {
+                              const isPositive = [
+                                'punctual', 'respectful', 'engaged', 'prepared', 
+                                'communicative', 'cooperative', 'attentive'
+                              ].includes(behavior);
+                              
+                              return (
+                                <span
+                                  key={idx}
+                                  className={`text-xs px-2 py-1 rounded ${
+                                    isPositive
+                                      ? 'bg-green-100 text-green-800'
+                                      : 'bg-orange-100 text-orange-800'
+                                  }`}
+                                >
+                                  {behavior}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {rating.tutor?.full_name && (
+                        <p className="text-xs text-gray-500 mt-2">
+                          Rated by: {rating.tutor.full_name}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-6">
           <BookingActions booking={booking} userRole="tutor" />

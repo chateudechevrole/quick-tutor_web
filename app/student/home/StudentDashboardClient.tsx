@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/client';
 interface Tutor {
   id: string;
   bio: string;
-  subjects: string[];
+  specialization?: string | string[]; // Can be string (old) or string[] (new)
   grades: string[];
   languages: string[];
   hourly_rate: number;
@@ -29,25 +29,24 @@ interface StudentDashboardClientProps {
   hasActiveBooking: boolean;
 }
 
-const GRADE_LEVELS = [
-  'Standard 1', 'Standard 2', 'Standard 3', 'Standard 4', 'Standard 5', 'Standard 6',
-  'Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5'
+const SPECIALIZATIONS = [
+  'Conversational',
+  'Business English',
+  'IELTS Prep',
+  'MUET Prep'
 ];
 
-const SUBJECTS = [
-  'Bahasa Melayu', 'English', 'Mathematics', 'Science', 'Sejarah',
-  'Biology', 'Chemistry', 'Physics', 'Additional Mathematics'
-];
-
-const LANGUAGES = [
-  'Chinese', 'English', 'Bahasa Malaysia'
+const PRICE_CATEGORIES = [
+  { label: 'Under RM30/hr', min: 0, max: 30 },
+  { label: 'RM30 - RM50/hr', min: 30, max: 50 },
+  { label: 'RM50 - RM80/hr', min: 50, max: 80 },
+  { label: 'Above RM80/hr', min: 80, max: Infinity }
 ];
 
 export default function StudentDashboardClient({ initialTutors, hasActiveBooking }: StudentDashboardClientProps) {
   const supabase = createClient();
-  const [selectedGrade, setSelectedGrade] = useState('');
-  const [selectedSubject, setSelectedSubject] = useState('');
-  const [selectedLanguage, setSelectedLanguage] = useState('');
+  const [selectedSpecialization, setSelectedSpecialization] = useState('');
+  const [selectedPriceCategory, setSelectedPriceCategory] = useState('');
 
   // Helper function to get public URL from avatar_url (which might be a path or full URL)
   const getAvatarUrl = (avatarUrl: string | null): string | null => {
@@ -65,28 +64,36 @@ export default function StudentDashboardClient({ initialTutors, hasActiveBooking
   const filteredTutors = useMemo(() => {
     // 1. Basic Filtering
     let filtered = initialTutors.filter(tutor => {
-      // Filter by verification status (only approved tutors should be visible ideally, but for now let's show all online)
-      // Actually, user req: "tutor with most applied criteria will appear on screen"
+      // Filter by specialization (handle both string and array)
+      if (selectedSpecialization) {
+        const tutorSpecializations = Array.isArray(tutor.specialization) 
+          ? tutor.specialization 
+          : tutor.specialization 
+            ? [tutor.specialization] 
+            : [];
+        if (!tutorSpecializations.includes(selectedSpecialization)) return false;
+      }
       
-      // Strict filtering vs Matching score? 
-      // "student can use the filter list to find the most fitable tutor"
-      // Usually means "Show only matches" or "Rank matches".
-      // Let's implement STRICT filtering first: if you select 'Math', you MUST offer 'Math'.
-      
-      if (selectedGrade && !tutor.grades?.includes(selectedGrade)) return false;
-      if (selectedSubject && !tutor.subjects?.includes(selectedSubject)) return false;
-      if (selectedLanguage && !tutor.languages?.includes(selectedLanguage)) return false;
+      // Filter by price category
+      if (selectedPriceCategory) {
+        const priceRange = PRICE_CATEGORIES.find(cat => 
+          cat.label === selectedPriceCategory
+        );
+        if (priceRange) {
+          const rate = tutor.hourly_rate || 0;
+          if (rate < priceRange.min || (priceRange.max !== Infinity && rate >= priceRange.max)) {
+            return false;
+          }
+        }
+      }
       
       return true;
     });
 
-    // 2. Ranking (optional refinement based on user request "most fitable")
-    // Since we are strictly filtering, they are all "fitable". 
-    // We can sort by rating or online status (though all here are online).
-    // Let's sort by rating_average desc.
+    // 2. Ranking - sort by rating_average desc
     return filtered.sort((a, b) => b.rating_average - a.rating_average);
 
-  }, [initialTutors, selectedGrade, selectedSubject, selectedLanguage]);
+  }, [initialTutors, selectedSpecialization, selectedPriceCategory]);
 
   if (hasActiveBooking) {
     return (
@@ -111,48 +118,33 @@ export default function StudentDashboardClient({ initialTutors, hasActiveBooking
       {/* Filters */}
       <div className="bg-white p-6 rounded-lg shadow mb-8">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">Filter Tutors</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Grade Level */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Specialization */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Grade Level</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Specialization</label>
             <select
-              value={selectedGrade}
-              onChange={(e) => setSelectedGrade(e.target.value)}
+              value={selectedSpecialization}
+              onChange={(e) => setSelectedSpecialization(e.target.value)}
               className="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 p-2 border"
             >
-              <option value="">All Grades</option>
-              {GRADE_LEVELS.map(grade => (
-                <option key={grade} value={grade}>{grade}</option>
+              <option value="">All Specializations</option>
+              {SPECIALIZATIONS.map(spec => (
+                <option key={spec} value={spec}>{spec}</option>
               ))}
             </select>
           </div>
 
-          {/* Subject */}
+          {/* Price Category */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Subject</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Price Category</label>
             <select
-              value={selectedSubject}
-              onChange={(e) => setSelectedSubject(e.target.value)}
+              value={selectedPriceCategory}
+              onChange={(e) => setSelectedPriceCategory(e.target.value)}
               className="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 p-2 border"
             >
-              <option value="">All Subjects</option>
-              {SUBJECTS.map(subject => (
-                <option key={subject} value={subject}>{subject}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Language */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Preferred Language</label>
-            <select
-              value={selectedLanguage}
-              onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 p-2 border"
-            >
-              <option value="">All Languages</option>
-              {LANGUAGES.map(lang => (
-                <option key={lang} value={lang}>{lang}</option>
+              <option value="">All Prices</option>
+              {PRICE_CATEGORIES.map(cat => (
+                <option key={cat.label} value={cat.label}>{cat.label}</option>
               ))}
             </select>
           </div>
@@ -197,22 +189,25 @@ export default function StudentDashboardClient({ initialTutors, hasActiveBooking
 
               <div className="space-y-2 mb-4 flex-grow">
                 <div className="text-sm">
-                  <span className="font-medium text-gray-700">Subjects: </span>
-                  <span className="text-gray-600 line-clamp-2">
-                    {tutor.subjects?.join(', ') || 'None'}
-                  </span>
-                </div>
-                <div className="text-sm">
-                  <span className="font-medium text-gray-700">Grades: </span>
-                  <span className="text-gray-600 line-clamp-2">
-                    {tutor.grades?.join(', ') || 'None'}
-                  </span>
-                </div>
-                <div className="text-sm">
-                  <span className="font-medium text-gray-700">Languages: </span>
-                  <span className="text-gray-600 line-clamp-1">
-                    {tutor.languages?.join(', ') || 'None'}
-                  </span>
+                  <span className="font-medium text-gray-700">Specializations: </span>
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {Array.isArray(tutor.specialization) && tutor.specialization.length > 0 ? (
+                      tutor.specialization.map((spec, idx) => (
+                        <span
+                          key={idx}
+                          className="bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-xs"
+                        >
+                          {spec}
+                        </span>
+                      ))
+                    ) : tutor.specialization ? (
+                      <span className="bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-xs">
+                        {tutor.specialization}
+                      </span>
+                    ) : (
+                      <span className="text-gray-500 text-xs">Not specified</span>
+                    )}
+                  </div>
                 </div>
                 <div className="pt-2 mt-2 border-t border-gray-100 flex justify-between items-center">
                   <span className="text-gray-900 font-bold text-lg">
@@ -235,9 +230,8 @@ export default function StudentDashboardClient({ initialTutors, hasActiveBooking
             <p className="text-gray-500 text-lg">No tutors found matching your criteria.</p>
             <button 
               onClick={() => {
-                setSelectedGrade('');
-                setSelectedSubject('');
-                setSelectedLanguage('');
+                setSelectedSpecialization('');
+                setSelectedPriceCategory('');
               }}
               className="mt-4 text-blue-600 hover:text-blue-800 font-medium"
             >

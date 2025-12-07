@@ -4,63 +4,23 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
-const SUBJECT_OPTIONS = [
-  'Bahasa Melayu',
-  'English',
-  'Mathematics',
-  'Science',
-  'Sejarah',
-  'Biology',
-  'Chemistry',
-  'Physics',
-  'Additional Mathematics'
-];
-
-const LANGUAGE_OPTIONS = [
-  'English',
-  'Bahasa Malaysia',
-  'Chinese'
+const ENGLISH_LEVEL_OPTIONS = [
+  'Beginner',
+  'Intermediate',
+  'Advanced'
 ];
 
 const GRADE_OPTIONS = [
-  'Standard 1', 'Standard 2', 'Standard 3', 'Standard 4', 'Standard 5', 'Standard 6',
-  'Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5'
+  'Primary', 'Secondary', 'MUET'
 ];
 
 export default function StudentOnboardingPage() {
   const router = useRouter();
-  const [preferredSubjects, setPreferredSubjects] = useState<string[]>([]);
-  const [preferredLanguages, setPreferredLanguages] = useState<string[]>([]);
+  const [englishLevel, setEnglishLevel] = useState<string>('');
   const [gradeLevel, setGradeLevel] = useState<string>('');
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  // Add a subject from dropdown
-  const handleSubjectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    if (value && !preferredSubjects.includes(value)) {
-      setPreferredSubjects([...preferredSubjects, value]);
-    }
-    e.target.value = ''; // Reset dropdown
-  };
-
-  const handleRemoveSubject = (subject: string) => {
-    setPreferredSubjects(preferredSubjects.filter((s) => s !== subject));
-  };
-
-  // Add a language from dropdown
-  const handleLanguageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    if (value && !preferredLanguages.includes(value)) {
-      setPreferredLanguages([...preferredLanguages, value]);
-    }
-    e.target.value = ''; // Reset dropdown
-  };
-
-  const handleRemoveLanguage = (language: string) => {
-    setPreferredLanguages(preferredLanguages.filter((l) => l !== language));
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,8 +33,8 @@ export default function StudentOnboardingPage() {
       return;
     }
 
-    if (preferredSubjects.length === 0) {
-      setError('Please select at least one preferred subject');
+    if (!englishLevel) {
+      setError('Please select your English Level');
       setLoading(false);
       return;
     }
@@ -100,8 +60,7 @@ export default function StudentOnboardingPage() {
       const { error: updateError } = await supabase
         .from('student_profiles')
         .update({
-          preferred_subjects: preferredSubjects,
-          preferred_languages: preferredLanguages,
+          english_level: englishLevel,
           grade_level: gradeLevel
         })
         .eq('id', user.id);
@@ -150,84 +109,22 @@ export default function StudentOnboardingPage() {
           </select>
         </div>
 
-        {/* Preferred Subjects */}
+        {/* English Level Selection */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Preferred Subjects *
+            English Level *
           </label>
           <select
-            onChange={handleSubjectChange}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 mb-2"
+            value={englishLevel}
+            onChange={(e) => setEnglishLevel(e.target.value)}
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+            required
           >
-            <option value="">Add a subject...</option>
-            {SUBJECT_OPTIONS.map((subject) => (
-              <option 
-                key={subject} 
-                value={subject}
-                disabled={preferredSubjects.includes(subject)}
-              >
-                {subject}
-              </option>
+            <option value="">Select English Level</option>
+            {ENGLISH_LEVEL_OPTIONS.map((level) => (
+              <option key={level} value={level}>{level}</option>
             ))}
           </select>
-          
-          <div className="flex flex-wrap gap-2 mt-2">
-            {preferredSubjects.map((subject) => (
-              <span
-                key={subject}
-                className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
-              >
-                {subject}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveSubject(subject)}
-                  className="text-blue-600 hover:text-blue-800 font-bold"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Preferred Languages */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Preferred Languages
-          </label>
-          <select
-            onChange={handleLanguageChange}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 mb-2"
-          >
-            <option value="">Add a language...</option>
-            {LANGUAGE_OPTIONS.map((language) => (
-              <option 
-                key={language} 
-                value={language}
-                disabled={preferredLanguages.includes(language)}
-              >
-                {language}
-              </option>
-            ))}
-          </select>
-          
-          <div className="flex flex-wrap gap-2 mt-2">
-            {preferredLanguages.map((language) => (
-              <span
-                key={language}
-                className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm flex items-center gap-2"
-              >
-                {language}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveLanguage(language)}
-                  className="text-green-600 hover:text-green-800 font-bold"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
         </div>
 
         <button

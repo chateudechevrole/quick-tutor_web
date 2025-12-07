@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
@@ -12,6 +12,32 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  
+  // Determine role from query param, default to student
+  const roleParam = searchParams.get('role');
+  const [loginRole, setLoginRole] = useState<'student' | 'tutor'>('student');
+
+  useEffect(() => {
+    if (roleParam === 'tutor') {
+      setLoginRole('tutor');
+    } else {
+      setLoginRole('student');
+    }
+  }, [roleParam]);
+
+  const isTutor = loginRole === 'tutor';
+  const themeColor = isTutor ? 'green' : 'blue';
+  
+  // Dynamic classes based on theme
+  const buttonClass = isTutor 
+    ? 'bg-green-600 hover:bg-green-700 focus:ring-green-500' 
+    : 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-500';
+  const linkClass = isTutor 
+    ? 'text-green-600 hover:text-green-800' 
+    : 'text-blue-600 hover:text-blue-800';
+  const focusRingClass = isTutor
+    ? 'focus:ring-green-500 focus:border-green-500'
+    : 'focus:ring-blue-500 focus:border-blue-500';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +68,6 @@ export default function LoginPage() {
         }
         
         // Get user profile to determine role
-        // Use maybeSingle() instead of single() for better error handling
         const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('role')
@@ -57,7 +82,14 @@ export default function LoginPage() {
         }
 
         if (profile) {
-          if (profile.role === 'student') {
+          // Warn if logging into wrong portal, but allow it (or redirect correctly)
+          if (isTutor && profile.role === 'student') {
+            // Use student theme/redirect even if they tried tutor login
+            router.push('/student/home');
+          } else if (!isTutor && profile.role === 'tutor') {
+            // Redirect to tutor dashboard
+            router.push('/tutor/dashboard');
+          } else if (profile.role === 'student') {
             router.push('/student/home');
           } else if (profile.role === 'tutor') {
             router.push('/tutor/dashboard');
@@ -81,9 +113,26 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            Sign in to QuickTutor
+          <h2 className={`mt-6 text-center text-3xl font-extrabold ${isTutor ? 'text-green-900' : 'text-gray-900'}`}>
+            {isTutor ? 'Tutor Login' : 'Student Login'}
           </h2>
+          <p className="mt-2 text-center text-sm text-gray-600">
+            {isTutor ? (
+              <>
+                Not a tutor?{' '}
+                <Link href="/login" className="font-medium text-blue-600 hover:text-blue-500">
+                  Switch to Student Login
+                </Link>
+              </>
+            ) : (
+              <>
+                Are you a tutor?{' '}
+                <Link href="/login?role=tutor" className="font-medium text-green-600 hover:text-green-500">
+                  Switch to Tutor Login
+                </Link>
+              </>
+            )}
+          </p>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           {error && (
@@ -102,7 +151,7 @@ export default function LoginPage() {
                 type="email"
                 autoComplete="email"
                 required
-                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 focus:z-10 sm:text-sm"
+                className={`appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none ${focusRingClass} focus:z-10 sm:text-sm`}
                 placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -118,7 +167,7 @@ export default function LoginPage() {
                 type="password"
                 autoComplete="current-password"
                 required
-                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none focus:ring-blue-500 focus:border-blue-500 focus:z-10 sm:text-sm"
+                className={`appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-b-md focus:outline-none ${focusRingClass} focus:z-10 sm:text-sm`}
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -130,20 +179,26 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+              className={`group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 ${buttonClass}`}
             >
               {loading ? 'Signing in...' : 'Sign in'}
             </button>
           </div>
 
-          <div className="text-center">
-            <Link href="/" className="text-blue-600 hover:text-blue-800">
-              Back to home
-            </Link>
+          <div className="text-center space-y-2">
+            <div>
+              <Link href="/" className={linkClass}>
+                Back to home
+              </Link>
+            </div>
+            <div>
+              <Link href={isTutor ? "/signup?role=tutor" : "/signup"} className={`text-sm ${isTutor ? 'text-green-500' : 'text-blue-500'} hover:underline`}>
+                Don't have an account? Sign up
+              </Link>
+            </div>
           </div>
         </form>
       </div>
     </div>
   );
 }
-

@@ -10,11 +10,11 @@ export default function TutorDocumentsPage() {
   const [error, setError] = useState('');
   const [files, setFiles] = useState<{
     ic: File | null;
-    certificate: File | null;
+    englishCert: File | null;
     bankStatement: File | null;
   }>({
     ic: null,
-    certificate: null,
+    englishCert: null,
     bankStatement: null,
   });
 
@@ -43,7 +43,7 @@ export default function TutorDocumentsPage() {
     setUploading(true);
     setError('');
 
-    if (!files.ic || !files.certificate || !files.bankStatement) {
+    if (!files.ic || !files.englishCert || !files.bankStatement) {
       setError('Please upload all required documents.');
       setUploading(false);
       return;
@@ -60,7 +60,7 @@ export default function TutorDocumentsPage() {
 
       // Upload files
       const icPath = await uploadFile(user.id, files.ic, 'ic');
-      const certPath = await uploadFile(user.id, files.certificate, 'certificates');
+      const certPath = await uploadFile(user.id, files.englishCert, 'english_certificates');
       const bankPath = await uploadFile(user.id, files.bankStatement, 'bank_statements');
 
       // Update profile
@@ -68,7 +68,7 @@ export default function TutorDocumentsPage() {
         .from('tutor_profiles')
         .update({
           ic_url: icPath,
-          certificate_url: certPath,
+          certificate_url: certPath, // MUET or English certification
           bank_statement_url: bankPath,
           verification_status: 'pending',
         })
@@ -88,7 +88,7 @@ export default function TutorDocumentsPage() {
     <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Upload Verification Documents</h1>
       <p className="text-gray-600 mb-8">
-        To verify your tutor account, please upload the following documents.
+        To verify your English tutor account, please upload the following documents.
         These will be reviewed by our admin team.
       </p>
 
@@ -115,16 +115,16 @@ export default function TutorDocumentsPage() {
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Highest Education Certificate *
+            English Certification (MUET, IELTS, TOEFL, etc.) *
           </label>
           <input
             type="file"
             accept=".pdf,.jpg,.jpeg,.png"
-            onChange={handleFileChange('certificate')}
+            onChange={handleFileChange('englishCert')}
             className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
             required
           />
-          <p className="text-xs text-gray-500 mt-1">PDF, JPG, or PNG</p>
+          <p className="text-xs text-gray-500 mt-1">Upload your MUET certificate, IELTS, TOEFL, or other English proficiency certification (PDF, JPG, or PNG)</p>
         </div>
 
         <div>
