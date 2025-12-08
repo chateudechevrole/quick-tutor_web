@@ -122,7 +122,7 @@ export default function ClassroomClient({
           filter: `id=eq.${booking.id}`,
         },
         (payload) => {
-          setBooking((prev) => ({ ...prev, ...payload.new }));
+          setBooking((prev: any) => ({ ...prev, ...payload.new }));
         }
       )
       .subscribe();
@@ -158,7 +158,7 @@ export default function ClassroomClient({
             .single()
             .then(({ data }) => {
               if (data) {
-                setMessages((prev) => [...prev, data]);
+                setMessages((prev: any) => [...prev, data]);
               }
             });
         }
@@ -263,7 +263,7 @@ export default function ClassroomClient({
         .eq('id', booking.id);
 
       if (!error) {
-        setBooking((prev) => ({
+        setBooking((prev: any) => ({
           ...prev,
           status: 'in_progress',
           start_time: new Date().toISOString(),
@@ -471,7 +471,7 @@ export default function ClassroomClient({
         .eq('student_id', currentUserId);
 
       if (!error) {
-        setBooking((prev) => ({
+        setBooking((prev: any) => ({
           ...prev,
           early_end_requested: true,
           early_end_requested_at: new Date().toISOString(),
@@ -504,7 +504,7 @@ export default function ClassroomClient({
         .eq('id', booking.id);
 
       if (!error) {
-        setBooking((prev) => ({
+        setBooking((prev: any) => ({
           ...prev,
           early_end_approved: true,
         }));
@@ -538,7 +538,7 @@ export default function ClassroomClient({
         .eq('id', booking.id);
 
       if (!error) {
-        setBooking((prev) => ({
+        setBooking((prev: any) => ({
           ...prev,
           early_end_requested: false,
           early_end_approved: false,
@@ -593,7 +593,7 @@ export default function ClassroomClient({
         .eq('id', booking.id);
 
       if (!error) {
-        setBooking((prev) => ({
+        setBooking((prev: any) => ({
           ...prev,
           status: 'completed',
           end_time: new Date().toISOString(),
