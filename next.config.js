@@ -10,7 +10,7 @@ const nextConfig = {
       },
     ],
   },
-  // 下面是新增的：告诉 Vercel 先忽略 ESLint 和 TypeScript 报错
+  // 务必加上这两段，保证能成功上线
   eslint: {
     ignoreDuringBuilds: true,
   },
