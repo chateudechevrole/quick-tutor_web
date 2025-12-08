@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 
-export default function LoginPage() {
+// 1. 我们把原来的组件改名为 "LoginForm" (不再是 default export)
+function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
@@ -193,12 +194,22 @@ export default function LoginPage() {
             </div>
             <div>
               <Link href={isTutor ? "/signup?role=tutor" : "/signup"} className={`text-sm ${isTutor ? 'text-green-500' : 'text-blue-500'} hover:underline`}>
-                Don't have an account? Sign up
+                Don&apos;t have an account? Sign up
               </Link>
             </div>
           </div>
         </form>
       </div>
     </div>
+  );
+}
+
+// 2. 这是一个新的包装组件，它是 Default Export
+// 它负责告诉 Next.js：“在 LoginForm 加载好参数之前，先显示 Loading”
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+      <LoginForm />
+    </Suspense>
   );
 }

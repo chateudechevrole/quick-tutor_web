@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 
-export default function SignupPage() {
+// 1. 改名为 SignupForm，去掉 export default
+function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const roleParam = searchParams.get('role') || 'student';
@@ -264,3 +265,11 @@ export default function SignupPage() {
   );
 }
 
+// 2. 用 Suspense 包裹，作为新的 Default Export
+export default function SignupPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+      <SignupForm />
+    </Suspense>
+  );
+}
