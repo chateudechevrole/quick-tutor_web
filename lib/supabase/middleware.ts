@@ -59,4 +59,4 @@ export async function updateSession(request: NextRequest) {
   }
 
   return supabaseResponse;
-}
+}// fix middleware 500 error
