@@ -1,22 +1,24 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+// Fix 500 Error: Force update for Vercel
 export async function updateSession(request: NextRequest) {
-  // 1. 先创建一个基础的 Response
+  // 1. 创建基础响应
   let supabaseResponse = NextResponse.next({
     request,
   });
 
-  // 2. 安全检查：如果环境变量没读到，直接放行，避免 500 崩溃
-  // 这样你至少能看到页面（虽然可能登录不了），而不是看到报错页
+  // 2. 安全读取环境变量（不再使用感叹号 !）
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+  // 3. 如果没读到变量，直接放行，避免 500 崩溃
   if (!supabaseUrl || !supabaseKey) {
-    console.error('❌ Supabase Env Vars missing in Middleware!');
+    console.error('⚠️ Supabase Env Vars missing in Middleware!');
     return supabaseResponse;
   }
 
+  // 4. 初始化 Supabase
   const supabase = createServerClient(
     supabaseUrl,
     supabaseKey,
@@ -38,18 +40,17 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  // 3. 获取用户状态
+  // 5. 获取用户（这里只做检查，不强制抛错）
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // 4. 路由保护逻辑
-  // 如果没有用户，并且不是在登录/注册页，也不是在首页，则踢回登录页
+  // 6. 简单的路由保护
   if (
     !user &&
     !request.nextUrl.pathname.startsWith('/login') &&
     !request.nextUrl.pathname.startsWith('/signup') &&
-    !request.nextUrl.pathname.startsWith('/auth') && // 加上这个，防止验证回调出问题
+    !request.nextUrl.pathname.startsWith('/auth') &&
     !request.nextUrl.pathname.startsWith('/admin/login') &&
     request.nextUrl.pathname !== '/'
   ) {
@@ -59,4 +60,4 @@ export async function updateSession(request: NextRequest) {
   }
 
   return supabaseResponse;
-}// fix middleware 500 error
+}
