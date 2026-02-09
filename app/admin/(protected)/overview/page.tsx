@@ -1,6 +1,10 @@
 import { requireRole } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 
+// Force dynamic rendering to always fetch fresh data
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export default async function AdminOverviewPage() {
   await requireRole('admin');
   const supabase = await createClient();
@@ -22,22 +26,17 @@ export default async function AdminOverviewPage() {
     .select('*', { count: 'exact', head: true })
     .eq('role', 'tutor');
 
+  // Get start of current month
   const startOfMonth = new Date();
   startOfMonth.setDate(1);
   startOfMonth.setHours(0, 0, 0, 0);
 
-  // Count bookings completed this month - use end_time if available, otherwise updated_at
-  const { data: completedBookingsThisMonth } = await supabase
+  // Count bookings completed this month - use database filtering for efficiency
+  const { count: completedThisMonth } = await supabase
     .from('bookings')
-    .select('end_time, updated_at')
-    .eq('status', 'completed');
-  
-  const completedThisMonth = completedBookingsThisMonth?.filter((booking) => {
-    const completionDate = booking.end_time 
-      ? new Date(booking.end_time) 
-      : new Date(booking.updated_at);
-    return completionDate >= startOfMonth;
-  }).length || 0;
+    .select('*', { count: 'exact', head: true })
+    .eq('status', 'completed')
+    .gte('end_time', startOfMonth.toISOString());
 
   // Get revenue stats
   const { data: completedBookings } = await supabase

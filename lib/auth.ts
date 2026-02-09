@@ -38,6 +38,12 @@ export async function requireAuth() {
   if (!user) {
     redirect('/login');
   }
+  
+  // Check if account is suspended
+  if (!user.is_active) {
+    redirect('/account-suspended');
+  }
+  
   return user;
 }
 

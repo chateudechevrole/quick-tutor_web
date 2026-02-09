@@ -14,6 +14,8 @@ import {
 } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import '@livekit/components-styles';
+import { updateStudentProgress } from '@/lib/actions/gamification';
+import { Badge } from '@/lib/gamification';
 
 interface ClassroomClientProps {
   booking: any;
@@ -58,6 +60,10 @@ export default function ClassroomClient({
   // Speech recognition for safety
   const recognitionRef = useRef<any>(null);
   const [isListening, setIsListening] = useState(false);
+
+  // Gamification - New badges modal
+  const [newBadges, setNewBadges] = useState<Badge[]>([]);
+  const [showBadgeModal, setShowBadgeModal] = useState(false);
 
   const supabase = createClient();
 
@@ -612,6 +618,28 @@ export default function ClassroomClient({
         setLivekitToken(null);
         setIsCallInitiated(false);
 
+        // ===== GAMIFICATION INTEGRATION =====
+        // Update student progress and check for new badges
+        // Only update for the student role
+        const studentId = booking.student_id || booking.student?.id;
+        const durationMinutes = booking.duration_minutes || 0;
+        
+        if (studentId && durationMinutes > 0) {
+          try {
+            const progressResult = await updateStudentProgress(studentId, durationMinutes);
+            
+            if (progressResult.success && progressResult.newBadges.length > 0) {
+              // Store new badges and show celebration modal
+              setNewBadges(progressResult.newBadges);
+              setShowBadgeModal(true);
+            }
+          } catch (progressError) {
+            console.error('Error updating student progress:', progressError);
+            // Don't block the class ending if gamification update fails
+          }
+        }
+        // ===== END GAMIFICATION INTEGRATION =====
+
         router.refresh();
       }
     } catch (err) {
@@ -1000,6 +1028,46 @@ export default function ClassroomClient({
         tutorId={booking.tutor_id || booking.tutor?.id}
         reporterRole={userRole as 'student' | 'tutor'}
       />
+
+      {/* Badge Celebration Modal */}
+      {showBadgeModal && newBadges.length > 0 && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg p-8 max-w-md w-full shadow-2xl animate-bounce-in">
+            <div className="text-center">
+              <div className="text-6xl mb-4 animate-bounce">🎉</div>
+              <h2 className="text-3xl font-bold text-gray-900 mb-2">
+                New Badge{newBadges.length > 1 ? 's' : ''} Unlocked!
+              </h2>
+              <p className="text-gray-600 mb-6">
+                Congratulations on your achievement!
+              </p>
+
+              <div className="space-y-4 mb-6">
+                {newBadges.map((badge) => (
+                  <div
+                    key={badge.id}
+                    className={`${badge.color} text-white rounded-lg p-4 shadow-lg transform hover:scale-105 transition-transform`}
+                  >
+                    <div className="text-5xl mb-2">{badge.icon}</div>
+                    <h3 className="text-xl font-bold mb-1">{badge.name}</h3>
+                    <p className="text-sm opacity-90">{badge.description}</p>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                onClick={() => {
+                  setShowBadgeModal(false);
+                  setNewBadges([]);
+                }}
+                className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-8 rounded-lg transition-colors w-full"
+              >
+                Awesome! 🚀
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

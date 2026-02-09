@@ -29,12 +29,25 @@ export default async function TutorApplicationDetailPage({
     notFound();
   }
 
-  // Helper to get public URL (assuming policies allow read)
-  const getFileUrl = (path: string | null) => {
+  // Helper to get signed URL for private bucket (expires in 1 hour)
+  const getFileUrl = async (path: string | null) => {
     if (!path) return null;
-    const { data } = supabase.storage.from('tutor_documents').getPublicUrl(path);
-    return data.publicUrl;
+    const { data, error } = await supabase.storage
+      .from('tutor_documents')
+      .createSignedUrl(path, 3600); // 1 hour expiry
+    
+    if (error) {
+      console.error('Error creating signed URL:', error);
+      return null;
+    }
+    
+    return data.signedUrl;
   };
+
+  // Get signed URLs for all documents
+  const icUrl = await getFileUrl(tutor.ic_url);
+  const certificateUrl = await getFileUrl(tutor.certificate_url);
+  const bankStatementUrl = await getFileUrl(tutor.bank_statement_url);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -82,9 +95,9 @@ export default async function TutorApplicationDetailPage({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
           <div className="border p-4 rounded-lg">
             <h3 className="font-medium mb-2">IC / ID</h3>
-            {tutor.ic_url ? (
+            {icUrl ? (
               <a
-                href={getFileUrl(tutor.ic_url)}
+                href={icUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-blue-600 hover:underline text-sm"
@@ -97,9 +110,9 @@ export default async function TutorApplicationDetailPage({
           </div>
           <div className="border p-4 rounded-lg">
             <h3 className="font-medium mb-2">Certificate</h3>
-            {tutor.certificate_url ? (
+            {certificateUrl ? (
               <a
-                href={getFileUrl(tutor.certificate_url)}
+                href={certificateUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-blue-600 hover:underline text-sm"
@@ -112,9 +125,9 @@ export default async function TutorApplicationDetailPage({
           </div>
           <div className="border p-4 rounded-lg">
             <h3 className="font-medium mb-2">Bank Statement</h3>
-            {tutor.bank_statement_url ? (
+            {bankStatementUrl ? (
               <a
-                href={getFileUrl(tutor.bank_statement_url)}
+                href={bankStatementUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-blue-600 hover:underline text-sm"

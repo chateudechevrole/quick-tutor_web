@@ -76,6 +76,8 @@ export default function TutorDocumentsPage() {
 
       if (updateError) throw updateError;
 
+      // Refresh router to ensure updated data is fetched
+      router.refresh();
       router.push('/tutor/dashboard');
     } catch (err: any) {
       console.error('Error uploading documents:', err);

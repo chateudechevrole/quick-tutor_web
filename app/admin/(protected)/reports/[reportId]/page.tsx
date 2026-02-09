@@ -136,7 +136,9 @@ export default async function AdminReportDetailPage({
         <ReportActions 
           reportId={report.id} 
           currentStatus={report.status} 
-          adminNotes={report.admin_notes} 
+          adminNotes={report.admin_notes}
+          reportedUserId={report.against_user_id}
+          reportedUserName={report.reported_user?.full_name}
         />
       </div>
     </div>

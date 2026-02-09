@@ -53,6 +53,12 @@ npm install
    - Open `supabase/rls.sql`
    - Copy and paste the entire contents into the SQL Editor
    - Click "Run" to execute
+5. **Set up Storage Buckets**:
+   - Open `supabase/storage-bucket-setup.sql`
+   - Copy and paste the entire contents into the SQL Editor
+   - Click "Run" to execute
+   - This creates the `tutor_documents` bucket and security policies
+   - **Critical**: Required for tutor verification document uploads
 
 ## Step 5: Create Your First Admin User
 

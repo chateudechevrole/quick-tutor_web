@@ -41,6 +41,7 @@ export default function Navbar({ userRole, userName, userAvatarUrl }: NavbarProp
         { href: '/student/home', label: 'Home' },
         { href: '/student/messages', label: 'Messages' },
         { href: '/student/bookings', label: 'My Bookings' },
+        { href: '/student/progress', label: 'Progress' },
         { href: '/student/profile', label: 'Profile' },
       ];
     } else if (userRole === 'tutor') {

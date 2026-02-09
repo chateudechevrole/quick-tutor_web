@@ -1,7 +1,11 @@
 import { requireRole } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import TutorDashboardClient from '@/components/TutorDashboardClient';
+import ReapplyButton from '@/components/ReapplyButton';
 import Link from 'next/link';
+
+// Force dynamic rendering to always fetch fresh data
+export const dynamic = 'force-dynamic';
 
 export default async function TutorDashboardPage() {
   await requireRole('tutor');
@@ -42,12 +46,63 @@ export default async function TutorDashboardPage() {
   if (tutorProfile?.verification_status === 'rejected') {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-red-50 border border-red-200 rounded-lg p-8 text-center">
-          <h1 className="text-2xl font-bold text-red-800 mb-4">Application Rejected</h1>
-          <p className="text-red-700 mb-6">
-            We&apos;re sorry, but your application to become a tutor has been rejected.
-            Please contact support for more information.
-          </p>
+        <div className="bg-red-50 border border-red-200 rounded-lg p-8">
+          <div className="text-center mb-6">
+            <svg
+              className="mx-auto h-12 w-12 text-red-400 mb-4"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+              />
+            </svg>
+            <h1 className="text-2xl font-bold text-red-800 mb-4">Application Rejected</h1>
+            <p className="text-red-700 mb-2">
+              We&apos;re sorry, but your application to become a tutor has been rejected.
+            </p>
+            <p className="text-red-600 text-sm mb-6">
+              Please contact support for more information about the rejection reason.
+            </p>
+          </div>
+
+          <div className="border-t border-red-200 pt-6">
+            <h2 className="text-lg font-semibold text-red-800 mb-4">Want to try again?</h2>
+            <p className="text-red-700 mb-6">
+              You can reapply by submitting new verification documents. Make sure all documents are:
+            </p>
+            <ul className="list-disc list-inside text-red-700 mb-6 space-y-2">
+              <li>Clear and readable (not blurry)</li>
+              <li>Valid and up-to-date</li>
+              <li>In the correct format (PDF, JPG, or PNG)</li>
+              <li>Under 10 MB in size</li>
+            </ul>
+            <ReapplyButton />
+          </div>
+
+          <div className="mt-6 pt-6 border-t border-red-200 text-center">
+            <p className="text-sm text-red-600 mb-3">Need help?</p>
+            <div className="flex justify-center gap-4">
+              <Link
+                href="/tutor/profile"
+                className="text-red-800 underline hover:text-red-900 text-sm"
+              >
+                View Profile
+              </Link>
+              <span className="text-red-300">|</span>
+              <a
+                href="mailto:support@quicktutor.com"
+                className="text-red-800 underline hover:text-red-900 text-sm"
+              >
+                Contact Support
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     );

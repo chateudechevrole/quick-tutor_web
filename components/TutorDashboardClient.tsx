@@ -68,36 +68,38 @@ export default function TutorDashboardClient({
     const endOfToday = new Date();
     endOfToday.setHours(23, 59, 59, 999);
 
-    // Fetch all completed bookings
-    const { data: completedBookings } = await supabase
+    // Fetch completed bookings for this month using database-level filtering
+    const { data: monthBookings } = await supabase
       .from('bookings')
-      .select('end_time, updated_at, tutor_earnings, status')
+      .select('tutor_earnings, end_time')
       .eq('tutor_id', tutorId)
-      .eq('status', 'completed');
+      .eq('status', 'completed')
+      .gte('end_time', startOfMonth.toISOString())
+      .lte('end_time', endOfMonth.toISOString());
 
-    if (completedBookings) {
-      // Filter for this month
-      const monthBookings = completedBookings.filter((booking) => {
-        const completionDate = booking.end_time 
-          ? new Date(booking.end_time) 
-          : new Date(booking.updated_at);
-        return completionDate >= startOfMonth && completionDate <= endOfMonth;
-      });
+    // Fetch completed bookings for today using database-level filtering
+    const { data: todayBookings } = await supabase
+      .from('bookings')
+      .select('id')
+      .eq('tutor_id', tutorId)
+      .eq('status', 'completed')
+      .gte('end_time', startOfToday.toISOString())
+      .lte('end_time', endOfToday.toISOString());
 
-      // Filter for today
-      const todayBookings = completedBookings.filter((booking) => {
-        const completionDate = booking.end_time 
-          ? new Date(booking.end_time) 
-          : new Date(booking.updated_at);
-        return completionDate >= startOfToday && completionDate <= endOfToday;
-      });
-
+    if (monthBookings) {
       setCompletedThisMonth(monthBookings.length);
-      setCompletedToday(todayBookings.length);
-
       // Calculate earnings for the month
       const monthEarnings = monthBookings.reduce((sum, b) => sum + (b.tutor_earnings || 0), 0);
       setEarningsThisMonth(monthEarnings);
+    } else {
+      setCompletedThisMonth(0);
+      setEarningsThisMonth(0);
+    }
+
+    if (todayBookings) {
+      setCompletedToday(todayBookings.length);
+    } else {
+      setCompletedToday(0);
     }
   };
 
@@ -188,7 +190,7 @@ export default function TutorDashboardClient({
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
         <div className="bg-white rounded-lg shadow p-6">
           <h3 className="text-sm font-medium text-gray-500 mb-2">Classes Completed Today</h3>
           <p className="text-3xl font-bold text-gray-900">{completedToday}</p>
@@ -206,6 +208,23 @@ export default function TutorDashboardClient({
           <p className="text-3xl font-bold text-gray-900">RM{earningsThisMonth.toFixed(2)}</p>
           <p className="text-xs text-gray-400 mt-1">{formatMonthYear(selectedMonth)}</p>
         </div>
+        
+        {/* Earnings & Payouts Card */}
+        <Link href="/tutor/earnings" className="bg-gradient-to-br from-green-500 to-green-600 rounded-lg shadow-lg p-6 hover:shadow-xl transition-all transform hover:scale-105 cursor-pointer">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-white">Earnings & Payouts</h3>
+            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <p className="text-white text-lg font-medium mb-2">Manage Withdrawals</p>
+          <div className="flex items-center text-white text-sm">
+            <span>View balance & request payout</span>
+            <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </Link>
       </div>
 
       {/* Pending Bookings - Real-time updates */}

@@ -57,3 +57,72 @@ After configuring:
 2. If email confirmation is enabled, check your email and click the confirmation link
 3. If disabled, you should be able to sign up and login immediately
 
+---
+
+## Storage Buckets Setup
+
+### Required Buckets
+
+QuickTutor requires 2 storage buckets:
+
+1. **avatars** - Public bucket for profile pictures
+2. **tutor_documents** - Private bucket for verification documents
+
+### Fix "Bucket not found" Error
+
+If you see `{"statusCode":"404","error":"Bucket not found"}` when uploading tutor documents:
+
+#### Quick Fix: Run SQL Script
+
+1. Go to **Supabase Dashboard** → **SQL Editor**
+2. Click **"New query"**
+3. Copy and paste the contents of `supabase/storage-bucket-setup.sql`
+4. Click **"Run"**
+5. Verify in the results that bucket and policies were created
+
+#### Manual Setup: Create via Dashboard
+
+**Step 1: Create Bucket**
+1. Go to **Storage** in Supabase Dashboard
+2. Click **"New bucket"**
+3. **Name**: `tutor_documents`
+4. **Public**: ❌ UNCHECK (must be private!)
+5. **File size limit**: 10 MB
+6. **Allowed MIME types**: `image/jpeg,image/png,application/pdf`
+7. Click **"Create"**
+
+**Step 2: Create Policies**
+1. Click on `tutor_documents` bucket
+2. Go to **"Policies"** tab
+3. Create 5 policies (see `supabase/storage-bucket-setup.sql` for SQL)
+
+### Verify Setup
+
+Run this query in SQL Editor:
+```sql
+-- Check bucket exists
+SELECT * FROM storage.buckets WHERE id = 'tutor_documents';
+
+-- Check policies exist
+SELECT policyname 
+FROM pg_policies 
+WHERE tablename = 'objects' 
+AND policyname LIKE '%documents%';
+```
+
+Expected: 1 bucket row, 5 policy rows
+
+### What These Buckets Are For
+
+- **avatars**: User profile pictures (students, tutors, admins)
+- **tutor_documents**: IC, English certificates, bank statements for tutor verification
+
+### Security
+
+- `avatars` is **public** - anyone can view profile pictures
+- `tutor_documents` is **private** - only the tutor and admins can view
+
+For detailed documentation, see: `STORAGE_BUCKET_FIX.md`
+
+---
+
